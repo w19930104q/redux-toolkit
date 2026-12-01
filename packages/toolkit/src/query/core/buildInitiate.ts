@@ -586,8 +586,16 @@ You must add the middleware for RTK-Query to function correctly!`,
         // request up instead of closing over it: its settled outcome holds a
         // whole state, and callers often keep the result long after.
         const abortRequest = ownRequest
-          ? () => abort(runtime?.requests.get(requestId)?.removed)
-          : abort
+          ? () => {
+              const request = runtime?.requests.get(requestId)
+              if (request) request.aborted = true
+              abort(request?.removed)
+            }
+          : () => {
+              const request = runtime?.requests.get(requestId)
+              if (request) request.aborted = true
+              abort()
+            }
 
         const selectOutcome = ({ state, removed }: RequestOutcome) => {
           const result = selector(state as ApiRootState<any, any, any>)

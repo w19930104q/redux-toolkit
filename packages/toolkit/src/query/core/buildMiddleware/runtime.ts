@@ -51,6 +51,9 @@ export type RunningRequest = {
   readonly requestId: string
   readonly key: string
   readonly isUpsert: boolean
+  /** Set when the user explicitly aborts the request; prevents new
+   *  requests from joining it */
+  aborted?: boolean
   /** The page an infinite query request fetches, if it fetches one page */
   readonly direction?: InfiniteQueryDirection
   promise?: RunningQuery
@@ -332,10 +335,15 @@ export function findRunningRequest(
 ): RunningRequest | undefined {
   const isPending = entry?.status === 'pending'
   const request = runtime.queries.get(key)?.request
-  if (request) return request.isUpsert && !isPending ? undefined : request
+  if (request) {
+    if (request.aborted) return undefined
+    return request.isUpsert && !isPending ? undefined : request
+  }
   if (!isPending || !entry.requestId) return undefined
   const settling = runtime.requests.get(entry.requestId)
-  return settling?.key === key && !settling.removed ? settling : undefined
+  if (settling?.key !== key || settling.removed || settling.aborted)
+    return undefined
+  return settling
 }
 
 /**
