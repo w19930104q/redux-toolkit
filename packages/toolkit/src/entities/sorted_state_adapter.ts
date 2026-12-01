@@ -98,12 +98,23 @@ export function createSortedStateAdapter<T, Id extends EntityId>(
     if (newEntities.length !== 0) {
       for (const item of newEntities) {
         const entityId = selectId(item)
-        // For multiple items with the same ID, we should keep the last one.
         deduplicatedEntities[entityId] = item
-        delete (state.entities as Record<Id, T>)[entityId]
       }
-      newEntities = ensureEntitiesArray(deduplicatedEntities)
-      mergeFunction(state, newEntities)
+      const deduplicated = Object.values(deduplicatedEntities)
+      const entitiesToAdd: T[] = []
+      let hasUpdates = false
+
+      for (const item of deduplicated) {
+        const entityId = selectId(item)
+        if (entityId in (state.entities as Record<Id, T>)) {
+          ;(state.entities as Record<Id, T>)[entityId] = item
+          hasUpdates = true
+        } else {
+          entitiesToAdd.push(item)
+        }
+      }
+
+      mergeFunction(state, entitiesToAdd, hasUpdates, false)
     }
   }
 
