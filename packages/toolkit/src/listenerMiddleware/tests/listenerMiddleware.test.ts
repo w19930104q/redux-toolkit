@@ -923,6 +923,77 @@ describe('createListenerMiddleware', () => {
 
       expect(store.getState().value).toBe(0)
     })
+
+    test('subscribe() is a no-op after clearListeners() (generation guard)', async () => {
+      const continueEffect = deferred()
+      let effectCalled = false
+
+      startListening({
+        actionCreator: testAction1,
+        async effect(_, listenerApi) {
+          listenerApi.unsubscribe()
+          await continueEffect
+          listenerApi.subscribe()
+          effectCalled = true
+        },
+      })
+
+      store.dispatch(testAction1('a'))
+
+      clearListeners()
+
+      continueEffect.resolve()
+      await delay(10)
+
+      expect(effectCalled).toBe(true)
+
+      let freshListenerCalled = false
+      startListening({
+        actionCreator: testAction1,
+        effect: () => {
+          freshListenerCalled = true
+        },
+      })
+
+      store.dispatch(testAction1('b'))
+      expect(freshListenerCalled).toBe(true)
+    })
+
+    test('take() rejects after clearListeners() without re-registering listeners', async () => {
+      let takeRejected = false
+      let freshListenerCalled = false
+
+      startListening({
+        actionCreator: testAction1,
+        async effect(_, listenerApi) {
+          try {
+            await listenerApi.take(testAction2.match)
+          } catch (e) {
+            if (e instanceof TaskAbortError) {
+              takeRejected = true
+            }
+          }
+        },
+      })
+
+      store.dispatch(testAction1('a'))
+
+      clearListeners()
+
+      // Register a fresh listener that should work normally.
+      startListening({
+        actionCreator: testAction2,
+        effect: () => {
+          freshListenerCalled = true
+        },
+      })
+
+      store.dispatch(testAction2('b'))
+
+      await delay(10)
+      expect(takeRejected).toBe(true)
+      expect(freshListenerCalled).toBe(true)
+    })
   })
 
   describe('Listener API', () => {

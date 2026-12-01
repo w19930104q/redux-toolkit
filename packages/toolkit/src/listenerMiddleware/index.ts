@@ -98,6 +98,7 @@ const createFork = (
   parentBlockingPromises: Set<Promise<unknown>>,
   api: MiddlewareAPI,
   onError: ListenerErrorHandler,
+  validateGeneration: () => boolean,
 ): ForkedTaskAPI['fork'] => {
   return <T>(
     taskExecutor: ForkedTaskExecutor<T>,
@@ -124,7 +125,7 @@ const createFork = (
             pause: createPause(signal),
             delay: createDelay(signal),
             signal,
-            fork: createFork(signal, childBlockingPromises, api, onError),
+            fork: createFork(signal, childBlockingPromises, api, onError, validateGeneration),
           })) as T
         } finally {
           await joinAll(childBlockingPromises)
@@ -187,6 +188,7 @@ const createTakePattern = <S>(
   signal: AbortSignal,
   action: UnknownAction,
   getState: () => S,
+  validateGeneration: () => boolean,
 ): TakePattern<S> => {
   /**
    * A function that takes a ListenerPredicate and an optional timeout,
@@ -215,6 +217,13 @@ const createTakePattern = <S>(
           resolve([action, state, state])
           return
         }
+      }
+
+      // If the middleware generation has changed (clearListeners was called),
+      // refuse to register new listeners into the stale map.
+      if (!validateGeneration()) {
+        reject(new TaskAbortError(listenerCancelled))
+        return
       }
 
       // Inside the Promise, we synchronously add the listener.
@@ -411,6 +420,12 @@ export const createListenerMiddleware = <
   // abort even listeners that have become unsubscribed while executing.
   const executingControllers = new Set<AbortController>()
 
+  // Monotonically increasing generation counter. Incremented on each
+  // clearListeners call so that effects still running from a previous
+  // generation can be identified and prevented from mutating state
+  // (subscribe, take) belonging to the new generation.
+  let generation = 0
+
   const { extra, onError = defaultErrorHandler } = middlewareOptions
 
   assertFunction(onError, 'onError')
@@ -493,11 +508,14 @@ export const createListenerMiddleware = <
   ) => {
     const internalTaskController = new AbortController()
     const { signal } = internalTaskController
+    const listenerGeneration = generation
+    const validateGeneration = () => listenerGeneration === generation
     const take = createTakePattern(
       startListening as AddListenerOverloads<any>,
       signal,
       action,
       api.getState,
+      validateGeneration,
     )
     const autoJoinPromises = new Set<Promise<unknown>>()
 
@@ -518,10 +536,12 @@ export const createListenerMiddleware = <
           pause: createPause<any>(signal),
           extra,
           signal,
-          fork: createFork(signal, autoJoinPromises, api, onError),
+          fork: createFork(signal, autoJoinPromises, api, onError, validateGeneration),
           unsubscribe: entry.unsubscribe,
           subscribe: () => {
-            addToListenerMap(entry)
+            if (validateGeneration()) {
+              addToListenerMap(entry)
+            }
           },
           cancelActiveListeners: () => {
             entry.pending.forEach((controller, _, set) => {
@@ -561,6 +581,7 @@ export const createListenerMiddleware = <
     })
     listenerMap.clear()
     snapshot = undefined
+    generation++
   }
 
   const middleware: ListenerMiddleware<
