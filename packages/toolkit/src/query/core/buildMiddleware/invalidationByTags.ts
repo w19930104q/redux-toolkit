@@ -2,7 +2,6 @@ import {
   isAnyOf,
   isFulfilled,
   isRejected,
-  isRejectedWithValue,
 } from '../rtkImports'
 
 import type {
@@ -49,7 +48,6 @@ export const buildInvalidationByTagsHandler: InternalHandlerBuilder = ({
   const { removeQueryResult } = api.internalActions
   const isThunkActionWithTags = isAnyOf(
     isFulfilled(mutationThunk),
-    isRejectedWithValue(mutationThunk),
   )
 
   const isQueryEnd = isAnyOf(

@@ -197,7 +197,7 @@ function createGate() {
 }
 
 describe('which results invalidate tags', () => {
-  test('a thrown error invalidates nothing, but a returned error does', async () => {
+  test('neither thrown errors nor returned errors invalidate tags', async () => {
     let queryCount = 0
     const api = createApi({
       baseQuery: fakeBaseQuery<{ status: number }>(),
@@ -234,7 +234,7 @@ describe('which results invalidate tags', () => {
 
     await store.dispatch(api.endpoints.returningError.initiate())
     await delay(5)
-    expect(queryCount).toBe(2)
+    expect(queryCount).toBe(1)
   })
 
   test('tag callbacks that return null or undefined provide and invalidate nothing', async () => {
