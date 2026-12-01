@@ -49,6 +49,7 @@ export function findNonSerializableValue(
     ignoredPaths,
     cache,
     new Set(),
+    new WeakSet(),
   )
 }
 
@@ -60,6 +61,7 @@ function findNonSerializableValueRecursive(
   ignoredPaths: IgnoredPaths,
   cache: WeakSet<object> | undefined,
   ancestors: Set<object>,
+  visited: WeakSet<object>,
 ): NonSerializableValue | false {
   let foundNestedSerializable: NonSerializableValue | false
 
@@ -83,7 +85,10 @@ function findNonSerializableValueRecursive(
     }
   }
 
+  if (visited.has(value)) return false
+
   ancestors.add(value)
+  visited.add(value)
 
   const entries = getEntries != null ? getEntries(value) : Object.entries(value)
 
@@ -120,6 +125,7 @@ function findNonSerializableValueRecursive(
         ignoredPaths,
         cache,
         ancestors,
+        visited,
       )
 
       if (foundNestedSerializable) {
